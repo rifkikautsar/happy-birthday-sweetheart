@@ -119,6 +119,13 @@ button:focus-visible{outline:3px solid var(--leaf);outline-offset:3px}
   <div id="surprise"></div>
 </section>
 
+<style>
+#snd{position:fixed;right:16px;bottom:16px;z-index:60;width:52px;height:52px;padding:0;border-radius:50%;display:none;place-items:center;background:var(--rose)}
+#snd.show{display:grid}
+#snd svg{width:24px;height:24px}
+</style>
+<button id="snd" aria-label="Mute music"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path id="slash" d="M3 3l18 18" style="display:none"/></svg></button>
+
 <script>
 {
 // ====== ISI DI SINI ======
@@ -188,9 +195,50 @@ function petal(){
 }
 function burst(n){if(!still)for(let i=0;i<n;i++)setTimeout(petal,i*60);}
 
+
+// ====== musik kotak musik ======
+let ax,master,nextBar=0,bar=0,tick,muted=false;
+const F=n=>440*2**((n-69)/12);
+const chords=[[48,55,64],[45,52,60],[41,48,57],[43,50,59]];
+const mel=[[[76,0,1.5],[79,1.5,.5],[76,2,1],[74,3,1]],[[72,0,2],[76,2,1],[74,3,1]],[[72,0,1],[69,1,1],[72,2,1],[77,3,1]],[[76,0,2],[74,2,2]],
+ [[79,0,1.5],[76,1.5,.5],[72,2,2]],[[72,0,1],[76,1,1],[79,2,1],[81,3,1]],[[77,0,1.5],[76,1.5,.5],[74,2,1],[72,3,1]],[[71,0,2],[74,2,1],[79,3,1]]];
+const B=.8;
+function note(m,t,d,v){
+  const o=ax.createOscillator(),o2=ax.createOscillator(),g=ax.createGain(),g2=ax.createGain();
+  o.type="sine";o.frequency.value=F(m);o2.type="sine";o2.frequency.value=F(m)*2;g2.gain.value=.25;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.015);g.gain.exponentialRampToValueAtTime(.0008,t+d+1.2);
+  o.connect(g);o2.connect(g2);g2.connect(g);g.connect(master);
+  o.start(t);o2.start(t);o.stop(t+d+1.3);o2.stop(t+d+1.3);
+}
+function schedule(){
+  while(nextBar<ax.currentTime+1.5){
+    const c=chords[bar%4],t0=nextBar;
+    [0,1,2,1,0,1,2,1].forEach((k,i)=>note(c[k]+(i%4==2?12:0),t0+i*B/2,.5,.07));
+    mel[bar%8].forEach(([m,b,d])=>note(m,t0+b*B,d*B,.16));
+    nextBar+=4*B;bar++;
+  }
+}
+function startMusic(){
+  try{
+    ax=new (window.AudioContext||window.webkitAudioContext)();
+    master=ax.createGain();master.gain.value=.5;
+    const dl=ax.createDelay(),fb=ax.createGain(),wet=ax.createGain();
+    dl.delayTime.value=.33;fb.gain.value=.32;wet.gain.value=.35;
+    master.connect(ax.destination);master.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(wet);wet.connect(ax.destination);
+    nextBar=ax.currentTime+.4;schedule();tick=setInterval(schedule,300);
+    $("snd").classList.add("show");
+  }catch(e){}
+}
+$("snd").addEventListener("click",()=>{
+  if(!ax)return;muted=!muted;
+  muted?ax.suspend():ax.resume();
+  $("slash").style.display=muted?"":"none";
+  $("snd").setAttribute("aria-label",muted?"Play music":"Mute music");
+});
+
 let rain;
 $("open").addEventListener("click",()=>{
-  $("gate").classList.add("hide");burst(40);
+  $("gate").classList.add("hide");burst(40);startMusic();
   if(!still)rain=setInterval(petal,700);
 });
 
